@@ -3,7 +3,7 @@
         "name": "Aarav Sharma",
         "age": 25,
         "course": "Django",
-        "marks": 100,
+        "marks": 77,
         "email": "aarav1234@example.com"
     },
     "S002": {
@@ -40,12 +40,5 @@
         "course": "Django",
         "marks": 95,
         "email": "abhishek@example.com"
-    },
-    "S007": {
-        "name": "Atharv",
-        "age": 24,
-        "course": "JAVA",
-        "marks": 88,
-        "email": "atharv@example.com"
     }
 }
