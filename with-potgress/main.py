@@ -1,0 +1,134 @@
+# Part 1: Load DATABASE_URL from the .env file
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+
+# Part 2: Create the engine (connection to PostgreSQL)
+from sqlalchemy import create_engine, text, Column, String, Integer
+engine = create_engine(DATABASE_URL)
+with engine.connect() as conn:
+    version = conn.execute(text("SELECT version()")).scalar()
+    print(f"Connected to {version.split(",")[0]}")
+
+
+
+# Part 3: Create SessionLocal and Base
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+SessionLocal = sessionmaker(bind=engine)
+
+
+class Base(DeclarativeBase):
+    pass
+
+# Part 4: Create the StudentDB table
+class StudentDB(Base):
+    __tablename__ = "student_records"
+    id      = Column(String, primary_key=True)
+    name    = Column(String(50), nullable=False)
+    age     = Column(Integer, nullable=False)
+    course  = Column(String(50), nullable=False)
+    marks   = Column(Integer, nullable=False)
+    email   = Column(String, unique=True, nullable=False)  
+
+
+#bind=engine -> every session travels to this road
+Base.metadata.create_all(bind=engine)
+print("Table ready...")
+
+
+
+# Part 5: Pydantic schemas for input (StudentCreate, StudentUpdate)
+from pydantic import BaseModel, Field, EmailStr, field_validator, computed_field, ConfigDict
+from fastapi import HTTPException
+
+class StudentCreate(BaseModel): #Pydantic Model
+    id      : str = Field(..., examples=["S001"])
+    name    : str = Field(..., min_length=2, max_length=50)
+    age     : int = Field(..., gt=0, le=100)
+    email   : EmailStr
+    course  : str = Field(..., max_length=50)
+    marks   : int = Field(..., ge=0, le=100)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value):
+        if not value.replace(" ", "").isalpha():
+            raise ValueError("Name must contain only letters and spaces")
+        
+        return value.title()
+
+
+class StudentUpdate(BaseModel): #Pydantic Model
+    name    : str | None = Field(None, min_length=2, max_length=50)
+    age     : int | None = Field(None, gt=0, le=100)
+    course  : str | None = Field(None, max_length=50)
+    marks   : int | None = Field(None, ge=0, le=100)
+    email   : EmailStr | None = None
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value):#value="AnnayaIyer"
+        if not value.replace(" ", "").isalpha():
+            raise ValueError("Name must contain only letters and spaces")
+        return value.title()
+
+
+# Part 6: Pydantic schemas for output (StudentResponse, StudentPage, Message)
+#from_attributes=True lets Pydantic read student.marks (an object), not only student["marks"]
+class StudentResponse(StudentCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def grade(self) -> str:
+        if self.marks >= 90:
+            return "A+"
+        elif self.marks >= 80:
+            return "A"
+        elif self.marks >= 70:
+            return "B"
+        elif self.marks >= 60:
+            return "C"
+        else:
+            return "F"
+
+
+
+
+# Part 7: get_db() - one session per request
+#Opens a session, gives it to the endpoint, always closes it, replaces load_data/save_data
+
+# Opens a session, pauses at yield while the endpoint doest its work and once the endpoint completed it's work the session will be closed.
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+
+    finally:
+        db.close()
+
+
+
+# Part 8: Create the FastAPI app
+
+
+# Part 9: GET one student
+#Depends(get_db) means: "Before running this endpoint, run the get_db() function and give me what it returns."
+
+
+
+# Part 10: POST - create a student
+
+
+
+# Part 11: PUT - update a student
+
+
+
+# Part 12: DELETE - remove a student
+
+# Part 13: GET all students (filter + sort + paginate)
