@@ -138,13 +138,60 @@ def get_student(
     return student
 
 # Part 10: POST - create a student
+from sqlalchemy.exc import IntegrityError
 
-
+@app.post('/CreateStudent',response_model= StudentResponse,status_code=201)
+def create_student(student:StudentCreate,db:Session= Depends(get_db)):
+    if db.get(StudentDB,student.id):
+        raise HTTPException(status_code=404,detail= f"student with the id '{student.id}' already exists")
+    new_student= StudentDB(**student.model_dump())
+    db.add(new_student)
+    try:
+        db.commit()
+    except IntegrityError:
+        raise HTTPException(status_code=404,detail=f"email'{student.email}' already used by other student")
+    db.refresh(new_student)
+    return new_student
 
 # Part 11: PUT - update a student
 
+@app.put('/UpdateStudent/{student_id}', tags=["PUT ROUTES"])
+def update_student(student_update : StudentUpdate,
+                   student_id : str = Path(..., description="The Id of the student"),
+                   db : Session = Depends(get_db)):
+    
+    student = db.get(StudentDB, student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail=f"Student with the Id '{student_id}' does not exists..")
+
+    changes = student_update.model_dump(exclude_unset=True) #only fields Sent course=Python
+
+    for key , value in changes.items():
+        setattr(student, key, value)
+
+    try:
+        db.commit()
+
+    except IntegrityError:
+            db.rollback()   #Cancels everything the session did since the last commit()
+            raise HTTPException(status_code=400, detail=f"Email '{student.email}' is already used by another student")
+
+    db.refresh(student)
+    return student
 
 
 # Part 12: DELETE - remove a student
+@app.delete("/DeleteStudent/{student_id}", tags=["DELETE ROUTE"])
+def DeleteStudent(student_id : str = Path(..., description="The Id of the student"),
+                  db : Session = Depends(get_db)):
+    
+    student = db.get(StudentDB, student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail=f"Student with the Id '{student_id}' not found")
+
+    db.delete(student)
+    db.commit()
+    return {"message": f"Student '{student_id}' deleted successfully"}
+
 
 # Part 13: GET all students (filter + sort + paginate)
