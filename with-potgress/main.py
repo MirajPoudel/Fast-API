@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text, Column, String, Integer
 engine = create_engine(DATABASE_URL)
 with engine.connect() as conn:
     version = conn.execute(text("SELECT version()")).scalar()
-    print(f"Connected to {version.split(",")[0]}")
+    print(f"Connected to {version.split(',')[0]}")
 
 
 
@@ -80,8 +80,7 @@ class StudentUpdate(BaseModel): #Pydantic Model
 # Part 6: Pydantic schemas for output (StudentResponse, StudentPage, Message)
 #from_attributes=True lets Pydantic read student.marks (an object), not only student["marks"]
 class StudentResponse(StudentCreate):
-    model_config = ConfigDict(from_attributes=True)
-
+    model_config= ConfigDict(from_attributes=True)
     @computed_field
     @property
     def grade(self) -> str:
@@ -114,12 +113,29 @@ def get_db():
 
 
 # Part 8: Create the FastAPI app
+from fastapi import FastAPI, Path, Depends, Query
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
+app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins = ["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Part 9: GET one student
 #Depends(get_db) means: "Before running this endpoint, run the get_db() function and give me what it returns."
-
-
+@app.get("/student/{student_id}", response_model=StudentResponse, tags=["GET ROUTE"])
+def get_student(
+    student_id : str = Path(..., description="The Id of the student"),
+    db : Session = Depends(get_db)
+):
+    student = db.get(StudentDB, student_id)#SELECT....WHERE id="S001"
+    if student is None:
+        raise HTTPException(status_code=404, detail=f"Student with the Id '{student_id}' not found")
+    return student
 
 # Part 10: POST - create a student
 
