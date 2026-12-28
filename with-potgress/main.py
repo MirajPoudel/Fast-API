@@ -80,7 +80,8 @@ class StudentUpdate(BaseModel): #Pydantic Model
 # Part 6: Pydantic schemas for output (StudentResponse, StudentPage, Message)
 #from_attributes=True lets Pydantic read student.marks (an object), not only student["marks"]
 class StudentResponse(StudentCreate):
-    model_config= ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True)
+
     @computed_field
     @property
     def grade(self) -> str:
@@ -127,6 +128,7 @@ app.add_middleware(
 
 # Part 9: GET one student
 #Depends(get_db) means: "Before running this endpoint, run the get_db() function and give me what it returns."
+
 @app.get("/student/{student_id}", response_model=StudentResponse, tags=["GET ROUTE"])
 def get_student(
     student_id : str = Path(..., description="The Id of the student"),
@@ -136,25 +138,33 @@ def get_student(
     if student is None:
         raise HTTPException(status_code=404, detail=f"Student with the Id '{student_id}' not found")
     return student
+    
 
 # Part 10: POST - create a student
 from sqlalchemy.exc import IntegrityError
 
-@app.post('/CreateStudent',response_model= StudentResponse,status_code=201)
-def create_student(student:StudentCreate,db:Session= Depends(get_db)):
-    if db.get(StudentDB,student.id):
-        raise HTTPException(status_code=404,detail= f"student with the id '{student.id}' already exists")
-    new_student= StudentDB(**student.model_dump())
+@app.post('/CreateStudent', response_model = StudentResponse, status_code=201, tags=["POST ROUTES"])
+def create_student(student : StudentCreate,
+                   db : Session = Depends(get_db)):
+    if db.get(StudentDB, student.id):
+        raise HTTPException(status_code = 400, detail = f"Student with the Id '{student.id}' already exists")
+
+    new_student = StudentDB(**student.model_dump())
     db.add(new_student)
+
     try:
         db.commit()
+
     except IntegrityError:
-        raise HTTPException(status_code=404,detail=f"email'{student.email}' already used by other student")
+        db.rollback() #Cancels everything the session did since the last commit()
+        raise HTTPException(status_code=400, detail=f"Email '{student.email}' is already used by another student")
+
     db.refresh(new_student)
     return new_student
 
-# Part 11: PUT - update a student
 
+
+# Part 11: PUT - update a student
 @app.put('/UpdateStudent/{student_id}', tags=["PUT ROUTES"])
 def update_student(student_update : StudentUpdate,
                    student_id : str = Path(..., description="The Id of the student"),
@@ -180,6 +190,7 @@ def update_student(student_update : StudentUpdate,
     return student
 
 
+
 # Part 12: DELETE - remove a student
 @app.delete("/DeleteStudent/{student_id}", tags=["DELETE ROUTE"])
 def DeleteStudent(student_id : str = Path(..., description="The Id of the student"),
@@ -194,4 +205,52 @@ def DeleteStudent(student_id : str = Path(..., description="The Id of the studen
     return {"message": f"Student '{student_id}' deleted successfully"}
 
 
+
 # Part 13: GET all students (filter + sort + paginate)
+from sqlalchemy import func
+
+SORT_FIELDS = ["marks", "age", "name"]
+SORT_ORDER  = ["asc", "desc"]
+
+@app.get("/students", tags=["GET ROUTE"])
+def get_all(
+    course : str | None= Query(None, description="show only students in this course", examples=["Python"]),
+    sort_by : str | None = Query(None, description="Sort by marks, age or name"),
+    order : str = Query("asc", description="asc or desc", examples=["desc"]),
+    page : int = Query(1, ge=1, description="Which page you want (start from 1)"),
+    limit:int = Query(2, ge=1, le=100 , description= "How many students on one page (1 to 100)"),
+    db : Session = Depends(get_db)
+):
+    if sort_by is not None and sort_by not in SORT_FIELDS:
+        raise HTTPException(status_code=400, detail=f"Invalid sort_by '{sort_by}', Choose from {SORT_FIELDS}")
+
+    if order not in SORT_ORDER:
+        raise HTTPException(status_code=400, detail=f"Invalid order '{order}', Choose from {SORT_ORDER}")
+
+    query = db.query(StudentDB) #SELECT * FROM student_records
+
+    if course:              #WHERE -> SELECT * FROM student_records WHERE course == "Python";
+        query = query.filter(func.lower(StudentDB.course) == course.lower())
+
+    total_students = query.count()
+
+    if sort_by:
+        column = getattr(StudentDB, sort_by)    #"marks" -> StudentDB.marks
+
+        if order == "desc":
+            query = query.order_by(column.desc())
+        else:
+            query = query.order_by(column.asc())
+
+    else:
+        query = query.order_by(StudentDB.id)    #Fixed Order, so pages never repeat a student
+
+    start = (page-1) * limit #page=2,limit=2 -> start = 2
+    students = query.offset(start).limit(limit).all()
+
+    return {
+        "page" : page,
+        "limit" : limit,
+        "total_students": total_students,
+        "students" : students
+    }
