@@ -153,8 +153,8 @@ GET /students?course=Python&sort_by=marks&order=desc&page=1&limit=2
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repository-url>
-cd <your-repository-name>
+git clone https://github.com/MirajPoudel/Fast-API.git
+cd Fast-API
 ```
 
 ### 2. Create a Virtual Environment
